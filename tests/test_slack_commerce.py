@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import Callable
 from typing import Any
+from unittest.mock import Mock
 from urllib.parse import parse_qs
 
 import httpx
@@ -65,11 +66,21 @@ def _registered_app() -> _BoltApp:
 
 
 @pytest.mark.parametrize("action_id", ["generation_expand", "generation_collapse"])
-def test_forwards_only_signed_message_fields_after_ack(
+def test_updates_original_message_with_signed_commerce_content(
     monkeypatch: pytest.MonkeyPatch, action_id: str
 ) -> None:
     app = _registered_app()
     order: list[str] = []
+    client = Mock()
+    client.chat_update.side_effect = lambda **_: order.append("update")
+    blocks = [*_body(action_id)["message"]["blocks"], {"type": "actions"}]
+    if action_id == "generation_expand":
+        blocks.append(
+            {
+                "type": "section",
+                "text": {"type": "mrkdwn", "text": "- id: 42, url=https://shop.test"},
+            }
+        )
 
     def post(endpoint: str, *, content: bytes, headers: dict[str, str], **kwargs: Any) -> Any:
         order.append("forward")
@@ -86,14 +97,20 @@ def test_forwards_only_signed_message_fields_after_ack(
         assert payload["actions"] == [{"type": "button", "action_id": action_id, "value": "42"}]
         assert set(payload) == {"type", "container", "message", "actions"}
         assert payload["message"]["blocks"] == _body(action_id)["message"]["blocks"]
-        return httpx.Response(200)
+        return httpx.Response(
+            200,
+            json={"channel": _CHANNEL, "ts": _MESSAGE_TS, "text": "상품 1개", "blocks": blocks},
+        )
 
     monkeypatch.setattr("sentinel.slack.commerce.httpx.post", post)
     assert app.pattern is not None
     assert app.pattern.fullmatch(action_id)
     assert not app.pattern.fullmatch("another_button")
-    app.listener(lambda: order.append("ack"), _body(action_id))
-    assert order == ["ack", "forward"]
+    app.listener(lambda: order.append("ack"), _body(action_id), client)
+    assert order == ["ack", "forward", "update"]
+    client.chat_update.assert_called_once_with(
+        channel=_CHANNEL, ts=_MESSAGE_TS, text="상품 1개", blocks=blocks
+    )
 
 
 @pytest.mark.parametrize("invalid", ["channel", "action", "ephemeral", "message_ts"])
@@ -112,8 +129,24 @@ def test_acknowledges_invalid_actions_without_forwarding(
         body["message"]["ts"] = "123.123456"
     order: list[str] = []
     monkeypatch.setattr("sentinel.slack.commerce.httpx.post", lambda *a, **k: order.append("post"))
-    app.listener(lambda: order.append("ack"), body)
+    client = Mock()
+    app.listener(lambda: order.append("ack"), body, client)
     assert order == ["ack"]
+    client.chat_update.assert_not_called()
+
+
+def test_rejects_update_for_a_different_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _registered_app()
+    client = Mock()
+    monkeypatch.setattr(
+        "sentinel.slack.commerce.httpx.post",
+        lambda *a, **k: httpx.Response(
+            200,
+            json={"channel": _CHANNEL, "ts": "123.123456", "text": "상품 1개", "blocks": [{}, {}]},
+        ),
+    )
+    app.listener(lambda: None, _body("generation_expand"), client)
+    client.chat_update.assert_not_called()
 
 
 def test_no_handler_is_registered_without_relay_key() -> None:

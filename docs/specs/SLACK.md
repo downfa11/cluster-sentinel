@@ -2,7 +2,7 @@
 
 Sentinel receives Socket Mode `app_mention` and `member_joined_channel` events. The Slack app uses `app_mentions:read`, `channels:history`, `channels:read`, `groups:history`, `groups:read`, `im:history`, `chat:write`, `commands`, and `reactions:write`; it does not require Slack email scopes. Sentinel reloads replies from Slack for every request so thread context survives Pod restarts; rendered messages are included within bounded per-message and total context limits.
 
-When configured, Sentinel also acknowledges the Commerce generation notification buttons `generation_expand` and `generation_collapse`. It forwards the original message timestamp, summary and button value to `SENTINEL_COMMERCE_SLACK_INTERACTION_URL` for `SENTINEL_COMMERCE_SLACK_INTERACTION_CHANNEL` only. The signature uses the dedicated `SENTINEL_COMMERCE_SLACK_INTERACTION_KEY`. Commerce updates the original message using its bot token. The relay sends no Slack user identity, trigger ID or response URL.
+When configured, Sentinel also acknowledges the Commerce generation notification buttons `generation_expand` and `generation_collapse`. It forwards the original message timestamp, summary and button value to `SENTINEL_COMMERCE_SLACK_INTERACTION_URL` for `SENTINEL_COMMERCE_SLACK_INTERACTION_CHANNEL` only. The signature uses the dedicated `SENTINEL_COMMERCE_SLACK_INTERACTION_KEY`. Commerce returns the message content, and Sentinel uses its existing bot token to update the original message. The relay sends no Slack user identity, trigger ID or response URL.
 
 DM handling is disabled by default. Set `SENTINEL_SLACK_ALLOW_DMS=true` only when DM access is intentional. Private control and alert channels must explicitly invite the bot.
 
