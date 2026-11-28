@@ -10,6 +10,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
+from slack_sdk import WebClient
+from slack_sdk.errors import SlackApiError
 
 from sentinel.config import Settings
 
@@ -26,11 +28,23 @@ def register_commerce_actions(app: Any, settings: Settings) -> None:
     if not endpoint or not channel_id or not signing_key:
         return
 
-    def relay_action(ack: Callable[[], None], body: dict[str, Any]) -> None:
+    def relay_action(ack: Callable[[], None], body: dict[str, Any], client: WebClient) -> None:
         ack()
         payload = _commerce_payload(body, channel_id)
-        if payload is not None:
-            _post_signed_action(endpoint, signing_key, payload)
+        if payload is None:
+            return
+        update = _request_message_update(endpoint, signing_key, payload)
+        if update is None:
+            return
+        try:
+            client.chat_update(
+                channel=channel_id,
+                ts=payload["container"]["message_ts"],
+                text=update["text"],
+                blocks=update["blocks"],
+            )
+        except (SlackApiError, OSError) as exc:
+            _LOG.warning("Commerce Slack message could not be updated (%s)", type(exc).__name__)
 
     app.action(_ACTION_IDS)(relay_action)
 
@@ -82,7 +96,9 @@ def _matches(pattern: re.Pattern[str], value: Any) -> bool:
     return isinstance(value, str) and pattern.fullmatch(value) is not None
 
 
-def _post_signed_action(endpoint: str, signing_key: str, payload: dict[str, Any]) -> None:
+def _request_message_update(
+    endpoint: str, signing_key: str, payload: dict[str, Any]
+) -> dict[str, Any] | None:
     data = urlencode({"payload": json.dumps(payload, separators=(",", ":"))}).encode()
     timestamp = str(int(time.time()))
     signature = hmac.digest(signing_key.encode(), f"v0:{timestamp}:".encode() + data, "sha256")
@@ -100,6 +116,24 @@ def _post_signed_action(endpoint: str, signing_key: str, payload: dict[str, Any]
         )
     except httpx.RequestError as exc:
         _LOG.warning("Commerce Slack interaction could not be forwarded (%s)", type(exc).__name__)
-    else:
-        if response.status_code != 200:
-            _LOG.warning("Commerce Slack interaction returned status %d", response.status_code)
+        return None
+    if response.status_code != 200:
+        _LOG.warning("Commerce Slack interaction returned status %d", response.status_code)
+        return None
+    try:
+        update = response.json()
+    except ValueError:
+        _LOG.warning("Commerce Slack interaction returned invalid JSON")
+        return None
+    target = payload["container"]
+    if (
+        not isinstance(update, dict)
+        or update.get("channel") != target["channel_id"]
+        or update.get("ts") != target["message_ts"]
+        or not isinstance(update.get("text"), str)
+        or not isinstance(update.get("blocks"), list)
+        or not 2 <= len(update["blocks"]) <= 50
+    ):
+        _LOG.warning("Commerce Slack interaction returned an invalid message update")
+        return None
+    return update
