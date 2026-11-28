@@ -6,6 +6,7 @@ from typing import Any
 
 from sentinel.config import Settings
 from sentinel.runtime import SentinelRuntime
+from sentinel.slack.commerce import register_commerce_actions
 from sentinel.slack.messages import (
     OnboardingMessage,
     instruction_message,
@@ -48,6 +49,8 @@ class SentinelSlackBot:
         SocketModeHandler(self.app, self.settings.slack_app_token).start()  # type: ignore[no-untyped-call]
 
     def _register_handlers(self) -> None:
+        register_commerce_actions(self.app, self.settings)
+
         @self.app.event("app_mention")
         def mention_handler(event: dict[str, Any], say: Any, client: Any) -> None:
             channel_id = str(event.get("channel", ""))
