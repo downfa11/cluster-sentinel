@@ -26,12 +26,13 @@ def register_commerce_actions(app: Any, settings: Settings) -> None:
     if not endpoint or not channel_id or not signing_key:
         return
 
-    @app.action(_ACTION_IDS)
     def relay_action(ack: Callable[[], None], body: dict[str, Any]) -> None:
         ack()
         payload = _commerce_payload(body, channel_id)
         if payload is not None:
             _post_signed_action(endpoint, signing_key, payload)
+
+    app.action(_ACTION_IDS)(relay_action)
 
 
 def _commerce_payload(body: dict[str, Any], channel_id: str) -> dict[str, Any] | None:
@@ -63,7 +64,11 @@ def _commerce_payload(body: dict[str, Any], channel_id: str) -> dict[str, Any] |
     if blocks[0].get("type") != "section" or not isinstance(summary, dict):
         return None
     text = summary.get("text")
-    if summary.get("type") != "plain_text" or not isinstance(text, str) or not 1 <= len(text) <= 3000:
+    if (
+        summary.get("type") != "plain_text"
+        or not isinstance(text, str)
+        or not 1 <= len(text) <= 3000
+    ):
         return None
     return {
         "type": "block_actions",

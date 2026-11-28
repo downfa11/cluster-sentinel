@@ -77,7 +77,10 @@ def test_forwards_only_signed_message_fields_after_ack(
         assert kwargs == {"timeout": 3.0, "trust_env": False}
         timestamp = headers["X-Slack-Request-Timestamp"]
         signed = f"v0:{timestamp}:".encode() + content
-        assert headers["X-Slack-Signature"] == f"v0={hmac.digest(_KEY.encode(), signed, 'sha256').hex()}"
+        assert (
+            headers["X-Slack-Signature"]
+            == f"v0={hmac.digest(_KEY.encode(), signed, 'sha256').hex()}"
+        )
         payload = json.loads(parse_qs(content.decode())["payload"][0])
         assert payload["container"]["message_ts"] == _MESSAGE_TS
         assert payload["actions"] == [{"type": "button", "action_id": action_id, "value": "42"}]
