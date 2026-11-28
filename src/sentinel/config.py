@@ -84,6 +84,16 @@ class Settings:
     slack_welcome_thread_ts: str | None = field(
         default_factory=lambda: os.getenv("SENTINEL_SLACK_WELCOME_THREAD_TS") or None
     )
+    commerce_slack_interaction_url: str | None = field(
+        default_factory=lambda: os.getenv("SENTINEL_COMMERCE_SLACK_INTERACTION_URL") or None
+    )
+    commerce_slack_interaction_channel: str | None = field(
+        default_factory=lambda: os.getenv("SENTINEL_COMMERCE_SLACK_INTERACTION_CHANNEL") or None
+    )
+    commerce_slack_interaction_key: str | None = field(
+        default_factory=lambda: os.getenv("SENTINEL_COMMERCE_SLACK_INTERACTION_KEY") or None,
+        repr=False,
+    )
 
     gitops_repo: str = field(
         default_factory=lambda: os.getenv("SENTINEL_GITOPS_REPO", "example/cluster-config")
